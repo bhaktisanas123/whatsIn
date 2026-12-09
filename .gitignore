@@ -1,0 +1,16 @@
+# Secrets
+.env
+**/.env
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Android Studio
+*.iml
+.gradle/
+**/build/
+local.properties
+.idea/
