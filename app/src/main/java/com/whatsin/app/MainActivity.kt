@@ -7,11 +7,25 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import com.whatsin.app.network.UserProfile
+import com.whatsin.app.ui.CreateAccountScreen
+import com.whatsin.app.ui.HomeScreen
+import com.whatsin.app.ui.LoginScreen
 import com.whatsin.app.ui.theme.WhatsInTheme
+
+private const val DEFAULT_BACKEND_URL = "http://192.168.0.113:8000"
+
+private enum class AuthRoute {
+    CREATE_ACCOUNT,
+    LOGIN,
+    HOME
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,10 +34,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             WhatsInTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                    WhatsInApp(modifier = Modifier.padding(innerPadding))
                 }
             }
         }
@@ -31,17 +42,52 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
+fun WhatsInApp(modifier: Modifier = Modifier) {
+    var route by remember { mutableStateOf(AuthRoute.CREATE_ACCOUNT) }
+    var backendUrl by remember { mutableStateOf(DEFAULT_BACKEND_URL) }
+    var currentUser by remember { mutableStateOf<UserProfile?>(null) }
+    var authToken by remember { mutableStateOf<String?>(null) }
 
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    WhatsInTheme {
-        Greeting("Android")
+    when (route) {
+        AuthRoute.CREATE_ACCOUNT -> CreateAccountScreen(
+            backendUrl = backendUrl,
+            onBackendUrlChange = { backendUrl = it },
+            onAuthSuccess = { token, user ->
+                authToken = token
+                currentUser = user
+                route = AuthRoute.HOME
+            },
+            onNavigateToLogin = { route = AuthRoute.LOGIN },
+            modifier = modifier
+        )
+
+        AuthRoute.LOGIN -> LoginScreen(
+            backendUrl = backendUrl,
+            onBackendUrlChange = { backendUrl = it },
+            onAuthSuccess = { token, user ->
+                authToken = token
+                currentUser = user
+                route = AuthRoute.HOME
+            },
+            onNavigateToRegister = { route = AuthRoute.CREATE_ACCOUNT },
+            modifier = modifier
+        )
+
+        AuthRoute.HOME -> {
+            val user = currentUser
+            if (user != null) {
+                HomeScreen(
+                    user = user,
+                    onLogout = {
+                        authToken = null
+                        currentUser = null
+                        route = AuthRoute.LOGIN
+                    },
+                    modifier = modifier
+                )
+            } else {
+                route = AuthRoute.LOGIN
+            }
+        }
     }
 }
