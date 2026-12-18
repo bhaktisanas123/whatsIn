@@ -22,6 +22,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -88,6 +89,7 @@ fun CreateAccountScreen(
     onBackendUrlChange: (String) -> Unit,
     onAuthSuccess: (token: String, user: UserProfile) -> Unit,
     onNavigateToLogin: () -> Unit,
+    onBackToLanding: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var name by remember { mutableStateOf("") }
@@ -174,149 +176,171 @@ fun CreateAccountScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = "Create Account",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = "Join WhatsIn to personalize food label checks for your health profile.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it; nameError = null },
-            label = { Text("Full Name") },
-            isError = nameError != null,
-            supportingText = nameError?.let { msg -> { Text(msg) } },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it; emailError = null },
-            label = { Text("Email") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            isError = emailError != null,
-            supportingText = emailError?.let { msg -> { Text(msg) } },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = phone,
-            onValueChange = { input ->
-                val digitsOnly = input.filter { it.isDigit() }.take(10)
-                phone = digitsOnly
-                phoneError = null
-            },
-            label = { Text("Phone Number (10 digits)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            isError = phoneError != null,
-            supportingText = phoneError?.let { msg -> { Text(msg) } },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Text(
-            text = "Gender",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            GENDERS.forEach { option ->
-                FilterChip(
-                    selected = gender == option,
-                    onClick = { gender = option; genderError = null },
-                    label = { Text(option) }
-                )
-            }
+        TextButton(onClick = onBackToLanding) {
+            Text("← Back")
         }
-        genderError?.let { msg ->
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = msg,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
+                text = "Create Account",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Set up your WhatsIn account to get personalized food verdicts.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        Text(
-            text = "Date of Birth",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OutlinedButton(
-                onClick = { showDatePicker = true },
-                modifier = Modifier.weight(1f)
+        // Section 1: Basic Info
+        FormSectionCard(title = "Basic Info") {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it; nameError = null },
+                label = { Text("Full Name") },
+                isError = nameError != null,
+                supportingText = nameError?.let { msg -> { Text(msg) } },
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it; emailError = null },
+                label = { Text("Email Address") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                isError = emailError != null,
+                supportingText = emailError?.let { msg -> { Text(msg) } },
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { input ->
+                    phone = input.filter { it.isDigit() }.take(10)
+                    phoneError = null
+                },
+                label = { Text("Phone Number (10 digits)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                isError = phoneError != null,
+                supportingText = phoneError?.let { msg -> { Text(msg) } },
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Section 2: Personal Details
+        FormSectionCard(title = "Personal Details") {
+            Text(
+                text = "Gender",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(if (dobIso.isEmpty()) "Select Date of Birth" else "DOB: $dobIso")
-            }
-            if (calculatedAge != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(
-                        text = "Age: $calculatedAge yrs",
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                GENDERS.forEach { option ->
+                    FilterChip(
+                        selected = gender == option,
+                        onClick = { gender = option; genderError = null },
+                        label = { Text(option) }
                     )
                 }
             }
-        }
-        dobError?.let { msg ->
+            genderError?.let { msg ->
+                Text(
+                    text = msg,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
             Text(
-                text = msg,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
+                text = "Date of Birth",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (dobIso.isEmpty()) "Select Date of Birth" else "DOB: $dobIso")
+                }
+                if (calculatedAge != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "Age: $calculatedAge yrs",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+            dobError?.let { msg ->
+                Text(
+                    text = msg,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
+        // Section 3: Security
+        FormSectionCard(title = "Security") {
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it; passwordError = null },
+                label = { Text("Password (min 6 chars)") },
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = {
+                    TextButton(onClick = { showPassword = !showPassword }) {
+                        Text(if (showPassword) "Hide" else "Show")
+                    }
+                },
+                isError = passwordError != null,
+                supportingText = passwordError?.let { msg -> { Text(msg) } },
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = confirmPassword,
+                onValueChange = { confirmPassword = it; confirmError = null },
+                label = { Text("Confirm Password") },
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                isError = confirmError != null,
+                supportingText = confirmError?.let { msg -> { Text(msg) } },
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
         }
-
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it; passwordError = null },
-            label = { Text("Password (min 6 chars)") },
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            trailingIcon = {
-                TextButton(onClick = { showPassword = !showPassword }) {
-                    Text(if (showPassword) "Hide" else "Show")
-                }
-            },
-            isError = passwordError != null,
-            supportingText = passwordError?.let { msg -> { Text(msg) } },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = confirmPassword,
-            onValueChange = { confirmPassword = it; confirmError = null },
-            label = { Text("Confirm Password") },
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            isError = confirmError != null,
-            supportingText = confirmError?.let { msg -> { Text(msg) } },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
 
         serverError?.let { msg -> ErrorBanner(msg) }
 
@@ -343,7 +367,10 @@ fun CreateAccountScreen(
                 }
             },
             enabled = !isLoading,
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
@@ -352,7 +379,7 @@ fun CreateAccountScreen(
                     color = MaterialTheme.colorScheme.onPrimary
                 )
             } else {
-                Text("Create Account")
+                Text("Create Account", fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -363,23 +390,17 @@ fun CreateAccountScreen(
         ) {
             Text("Already have an account?")
             TextButton(onClick = onNavigateToLogin) {
-                Text("Login")
+                Text("Login", fontWeight = FontWeight.SemiBold)
             }
         }
 
-        TextButton(onClick = { showServerSettings = !showServerSettings }) {
-            Text(if (showServerSettings) "Hide Server URL" else "Change Server URL")
-        }
-        if (showServerSettings) {
-            OutlinedTextField(
-                value = backendUrl,
-                onValueChange = onBackendUrlChange,
-                label = { Text("FastAPI Server URL") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
+        ServerUrlToggle(
+            backendUrl = backendUrl,
+            onBackendUrlChange = onBackendUrlChange,
+            expanded = showServerSettings,
+            onToggle = { showServerSettings = !showServerSettings }
+        )
+        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
@@ -389,6 +410,7 @@ fun LoginScreen(
     onBackendUrlChange: (String) -> Unit,
     onAuthSuccess: (token: String, user: UserProfile) -> Unit,
     onNavigateToRegister: () -> Unit,
+    onBackToLanding: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var email by remember { mutableStateOf("") }
@@ -407,49 +429,58 @@ fun LoginScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "WhatsIn",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = "Sign in with your email and password",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        TextButton(onClick = onBackToLanding) {
+            Text("← Back")
+        }
 
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it; emailError = null },
-            label = { Text("Email") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            isError = emailError != null,
-            supportingText = emailError?.let { msg -> { Text(msg) } },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Welcome Back",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Sign in to WhatsIn with your email and password.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it; passwordError = null },
-            label = { Text("Password") },
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            trailingIcon = {
-                TextButton(onClick = { showPassword = !showPassword }) {
-                    Text(if (showPassword) "Hide" else "Show")
-                }
-            },
-            isError = passwordError != null,
-            supportingText = passwordError?.let { msg -> { Text(msg) } },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+        FormSectionCard(title = "Account Sign In") {
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it; emailError = null },
+                label = { Text("Email Address") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                isError = emailError != null,
+                supportingText = emailError?.let { msg -> { Text(msg) } },
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it; passwordError = null },
+                label = { Text("Password") },
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = {
+                    TextButton(onClick = { showPassword = !showPassword }) {
+                        Text(if (showPassword) "Hide" else "Show")
+                    }
+                },
+                isError = passwordError != null,
+                supportingText = passwordError?.let { msg -> { Text(msg) } },
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
         serverError?.let { msg -> ErrorBanner(msg) }
 
@@ -473,7 +504,10 @@ fun LoginScreen(
                 }
             },
             enabled = !isLoading,
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
@@ -482,7 +516,7 @@ fun LoginScreen(
                     color = MaterialTheme.colorScheme.onPrimary
                 )
             } else {
-                Text("Login")
+                Text("Sign In", fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -493,72 +527,65 @@ fun LoginScreen(
         ) {
             Text("New to WhatsIn?")
             TextButton(onClick = onNavigateToRegister) {
-                Text("Create Account")
+                Text("Create Account", fontWeight = FontWeight.SemiBold)
             }
         }
 
-        TextButton(onClick = { showServerSettings = !showServerSettings }) {
-            Text(if (showServerSettings) "Hide Server URL" else "Change Server URL")
-        }
-        if (showServerSettings) {
-            OutlinedTextField(
-                value = backendUrl,
-                onValueChange = onBackendUrlChange,
-                label = { Text("FastAPI Server URL") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+        ServerUrlToggle(
+            backendUrl = backendUrl,
+            onBackendUrlChange = onBackendUrlChange,
+            expanded = showServerSettings,
+            onToggle = { showServerSettings = !showServerSettings }
+        )
+    }
+}
+
+@Composable
+private fun FormSectionCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
             )
+            content()
         }
     }
 }
 
 @Composable
-fun HomeScreen(
-    user: UserProfile,
-    onLogout: () -> Unit,
-    modifier: Modifier = Modifier
+private fun ServerUrlToggle(
+    backendUrl: String,
+    onBackendUrlChange: (String) -> Unit,
+    expanded: Boolean,
+    onToggle: () -> Unit
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text(
-            text = "Welcome, ${user.name}!",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Your Account Details",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                ProfileDetailRow("Email", user.email)
-                ProfileDetailRow("Phone", user.phone)
-                ProfileDetailRow("Gender", user.gender)
-                ProfileDetailRow("Date of Birth", user.dob)
-                ProfileDetailRow("Calculated Age", "${user.age} years")
-            }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = onToggle) {
+            Text(if (expanded) "Hide Server URL" else "Change Server URL")
         }
-
-        OutlinedButton(
-            onClick = onLogout,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Logout")
+        if (expanded) {
+            OutlinedTextField(
+                value = backendUrl,
+                onValueChange = onBackendUrlChange,
+                label = { Text("FastAPI Server URL") },
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

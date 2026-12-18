@@ -16,12 +16,14 @@ import androidx.compose.ui.Modifier
 import com.whatsin.app.network.UserProfile
 import com.whatsin.app.ui.CreateAccountScreen
 import com.whatsin.app.ui.HomeScreen
+import com.whatsin.app.ui.LandingScreen
 import com.whatsin.app.ui.LoginScreen
 import com.whatsin.app.ui.theme.WhatsInTheme
 
-private const val DEFAULT_BACKEND_URL = "http://192.168.0.113:8000"
+private const val DEFAULT_BACKEND_URL = "http://192.168.14.179:8000"
 
 private enum class AuthRoute {
+    LANDING,
     CREATE_ACCOUNT,
     LOGIN,
     HOME
@@ -43,12 +45,18 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun WhatsInApp(modifier: Modifier = Modifier) {
-    var route by remember { mutableStateOf(AuthRoute.CREATE_ACCOUNT) }
+    var route by remember { mutableStateOf(AuthRoute.LANDING) }
     var backendUrl by remember { mutableStateOf(DEFAULT_BACKEND_URL) }
     var currentUser by remember { mutableStateOf<UserProfile?>(null) }
     var authToken by remember { mutableStateOf<String?>(null) }
 
     when (route) {
+        AuthRoute.LANDING -> LandingScreen(
+            onGetStarted = { route = AuthRoute.CREATE_ACCOUNT },
+            onLoginClick = { route = AuthRoute.LOGIN },
+            modifier = modifier
+        )
+
         AuthRoute.CREATE_ACCOUNT -> CreateAccountScreen(
             backendUrl = backendUrl,
             onBackendUrlChange = { backendUrl = it },
@@ -58,6 +66,7 @@ fun WhatsInApp(modifier: Modifier = Modifier) {
                 route = AuthRoute.HOME
             },
             onNavigateToLogin = { route = AuthRoute.LOGIN },
+            onBackToLanding = { route = AuthRoute.LANDING },
             modifier = modifier
         )
 
@@ -70,6 +79,7 @@ fun WhatsInApp(modifier: Modifier = Modifier) {
                 route = AuthRoute.HOME
             },
             onNavigateToRegister = { route = AuthRoute.CREATE_ACCOUNT },
+            onBackToLanding = { route = AuthRoute.LANDING },
             modifier = modifier
         )
 
@@ -81,12 +91,12 @@ fun WhatsInApp(modifier: Modifier = Modifier) {
                     onLogout = {
                         authToken = null
                         currentUser = null
-                        route = AuthRoute.LOGIN
+                        route = AuthRoute.LANDING
                     },
                     modifier = modifier
                 )
             } else {
-                route = AuthRoute.LOGIN
+                route = AuthRoute.LANDING
             }
         }
     }
