@@ -1,11 +1,14 @@
 """FastAPI server for the WhatsIn backend."""
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import os
 from pathlib import Path
+from bson import ObjectId
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+import httpx
+from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -15,9 +18,11 @@ from auth import (  # noqa: E402
     RegisterRequest,
     calculate_age,
     create_access_token,
+    decode_access_token,
     hash_password,
     verify_password,
 )
+from scanner import evaluate_product, fetch_open_food_facts  # noqa: E402
 
 MONGO_URI = os.getenv("MONGO_URI")
 if not MONGO_URI:
@@ -36,6 +41,14 @@ client = MongoClient(MONGO_URI)
 existing_dbs = {name.lower(): name for name in client.list_database_names()}
 db = client[existing_dbs.get("whatsin", "WhatsIn")]
 users_collection = db["users"]
+products_collection = db["products"]
+scan_history_collection = db["scan_history"]
+
+
+class BarcodeScanRequest(BaseModel):
+    """Payload for looking up a scanned product barcode."""
+
+    barcode: str = Field(..., min_length=4, max_length=32)
 
 
 def serialize_user(user_doc: dict) -> dict:
@@ -49,6 +62,20 @@ def serialize_user(user_doc: dict) -> dict:
         "dob": user_doc["dob"],
         "age": user_doc["age"],
     }
+
+
+def get_optional_user(authorization: str | None) -> dict | None:
+    """Resolve the current user from a Bearer JWT header if provided."""
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    token = authorization.removeprefix("Bearer ").strip()
+    payload = decode_access_token(token)
+    if not payload or not payload.get("sub"):
+        return None
+    try:
+        return users_collection.find_one({"_id": ObjectId(payload["sub"])})
+    except Exception:
+        return None
 
 
 @app.get("/")
@@ -102,3 +129,104 @@ def login_user(payload: LoginRequest):
 
     token = create_access_token(str(user_doc["_id"]), user_doc["email"])
     return {"token": token, "user": serialize_user(user_doc)}
+
+
+@app.post("/scan/barcode")
+def scan_barcode(
+    payload: BarcodeScanRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Check MongoDB product cache or Open Food Facts, score it, and log scan history."""
+    barcode = payload.barcode.strip()
+    user_doc = get_optional_user(authorization)
+
+    cached = products_collection.find_one({"barcode": barcode})
+    if cached:
+        source = "db_cache"
+        product_data = {k: v for k, v in cached.items() if k != "_id"}
+    else:
+        try:
+            fetched = fetch_open_food_facts(barcode)
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Could not reach Open Food Facts: {exc}",
+            ) from exc
+
+        if not fetched:
+            raise HTTPException(
+                status_code=404,
+                detail="Product not found in Open Food Facts. Please use Label OCR.",
+            )
+
+        fetched["cached_at"] = datetime.now(timezone.utc).isoformat()
+        products_collection.update_one(
+            {"barcode": barcode},
+            {"$set": fetched},
+            upsert=True,
+        )
+        source = "open_food_facts"
+        product_data = fetched
+
+    user_age = user_doc.get("age") if user_doc else None
+    evaluation = evaluate_product(product_data, user_age=user_age)
+
+    if user_doc:
+        scan_history_collection.insert_one(
+            {
+                "user_id": str(user_doc["_id"]),
+                "barcode": barcode,
+                "product_name": product_data["product_name"],
+                "brands": product_data["brands"],
+                "verdict": evaluation["verdict"],
+                "score": evaluation["score"],
+                "source": source,
+                "scanned_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+
+    return {
+        "source": source,
+        "product": {
+            "barcode": product_data["barcode"],
+            "product_name": product_data["product_name"],
+            "brands": product_data["brands"],
+            "ingredients_text": product_data.get("ingredients_text", ""),
+            "nutrition_per_100g": product_data.get("nutrition_per_100g", {}),
+            "allergens": product_data.get("allergens", []),
+            "watchlist_flags": product_data.get("watchlist_flags", []),
+        },
+        "evaluation": evaluation,
+    }
+
+
+@app.get("/scan/history")
+def get_scan_history(authorization: str | None = Header(default=None)):
+    """Return recent barcode scans and weekly scan count for the logged-in user."""
+    user_doc = get_optional_user(authorization)
+    if not user_doc:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    user_id = str(user_doc["_id"])
+    week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+
+    weekly_count = scan_history_collection.count_documents(
+        {"user_id": user_id, "scanned_at": {"$gte": week_ago}}
+    )
+    recent_cursor = (
+        scan_history_collection.find({"user_id": user_id})
+        .sort("scanned_at", -1)
+        .limit(10)
+    )
+    recent = [
+        {
+            "barcode": doc["barcode"],
+            "product_name": doc["product_name"],
+            "brands": doc.get("brands", ""),
+            "verdict": doc["verdict"],
+            "score": doc["score"],
+            "scanned_at": doc["scanned_at"],
+        }
+        for doc in recent_cursor
+    ]
+    return {"weekly_count": weekly_count, "recent_scans": recent}

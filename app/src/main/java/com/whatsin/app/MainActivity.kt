@@ -20,7 +20,7 @@ import com.whatsin.app.ui.LandingScreen
 import com.whatsin.app.ui.LoginScreen
 import com.whatsin.app.ui.theme.WhatsInTheme
 
-private const val DEFAULT_BACKEND_URL = "http://192.168.14.179:8000"
+private const val DEFAULT_BACKEND_URL = "http://192.168.0.111:8000"
 
 private enum class AuthRoute {
     LANDING,
@@ -88,6 +88,8 @@ fun WhatsInApp(modifier: Modifier = Modifier) {
             if (user != null) {
                 HomeScreen(
                     user = user,
+                    backendUrl = backendUrl,
+                    authToken = authToken,
                     onLogout = {
                         authToken = null
                         currentUser = null

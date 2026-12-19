@@ -29,7 +29,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.whatsin.app.network.ScanApi
+import com.whatsin.app.network.ScanHistoryData
 import com.whatsin.app.network.UserProfile
 
 private enum class HomeTab(val label: String, val badge: String) {
@@ -53,10 +57,18 @@ private enum class HomeTab(val label: String, val badge: String) {
 @Composable
 fun HomeScreen(
     user: UserProfile,
+    backendUrl: String,
+    authToken: String?,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableStateOf(HomeTab.HOME) }
+    var historyRefreshKey by remember { mutableIntStateOf(0) }
+    var historyData by remember { mutableStateOf<ScanHistoryData?>(null) }
+
+    LaunchedEffect(authToken, historyRefreshKey) {
+        historyData = ScanApi.getScanHistory(backendUrl, authToken)
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -101,6 +113,7 @@ fun HomeScreen(
         when (selectedTab) {
             HomeTab.HOME -> HomeDashboardTab(
                 user = user,
+                historyData = historyData,
                 onOpenScan = { selectedTab = HomeTab.SCAN },
                 onOpenBasket = { selectedTab = HomeTab.BASKET },
                 onOpenProfile = { selectedTab = HomeTab.PROFILE },
@@ -108,6 +121,9 @@ fun HomeScreen(
             )
 
             HomeTab.SCAN -> ScanScreen(
+                backendUrl = backendUrl,
+                authToken = authToken,
+                onScanRecorded = { historyRefreshKey++ },
                 modifier = Modifier.padding(innerPadding)
             )
 
@@ -127,6 +143,7 @@ fun HomeScreen(
 @Composable
 private fun HomeDashboardTab(
     user: UserProfile,
+    historyData: ScanHistoryData?,
     onOpenScan: () -> Unit,
     onOpenBasket: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -269,10 +286,11 @@ private fun HomeDashboardTab(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val weeklyCount = historyData?.weeklyCount ?: 0
             StatCard(
                 title = "Scans This Week",
-                value = "0",
-                subtitle = "Start scanning",
+                value = weeklyCount.toString(),
+                subtitle = if (weeklyCount == 0) "Start scanning" else "Synced to MongoDB",
                 onClick = onOpenScan,
                 modifier = Modifier.weight(1f)
             )
@@ -283,6 +301,54 @@ private fun HomeDashboardTab(
                 onClick = onOpenBasket,
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        // Recent Scans (Live from MongoDB)
+        val recentScans = historyData?.recentScans.orEmpty()
+        if (recentScans.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Recent Scans",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    recentScans.take(3).forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.productName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = item.brands,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = "${item.verdict} (${item.score})",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Indian Label Watchlist

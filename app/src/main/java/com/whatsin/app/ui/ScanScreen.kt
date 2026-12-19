@@ -32,6 +32,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,9 +40,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,15 +60,32 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.whatsin.app.network.ScanApi
+import com.whatsin.app.network.ScanBarcodeResult
+import com.whatsin.app.network.ScanOutcome
 import java.util.concurrent.Executors
+import kotlinx.coroutines.launch
 
 private enum class ScanMode(val label: String) {
     BARCODE("Barcode"),
     OCR("Label OCR")
 }
 
+private sealed interface BarcodeLookupState {
+    data object Idle : BarcodeLookupState
+    data object Loading : BarcodeLookupState
+    data class Found(val result: ScanBarcodeResult) : BarcodeLookupState
+    data class NotFoundNeedsOcr(val message: String) : BarcodeLookupState
+    data class Error(val message: String) : BarcodeLookupState
+}
+
 @Composable
-fun ScanScreen(modifier: Modifier = Modifier) {
+fun ScanScreen(
+    backendUrl: String,
+    authToken: String?,
+    onScanRecorded: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -90,14 +110,30 @@ fun ScanScreen(modifier: Modifier = Modifier) {
 
     var scanMode by remember { mutableStateOf(ScanMode.BARCODE) }
     var detectedBarcode by remember { mutableStateOf<String?>(null) }
+    var lookupState by remember { mutableStateOf<BarcodeLookupState>(BarcodeLookupState.Idle) }
     var ocrText by remember { mutableStateOf("") }
     var isProcessingOcr by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
 
+    val scope = rememberCoroutineScope()
     val imageCapture = remember {
         ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
             .build()
+    }
+
+    // Automatically call FastAPI /scan/barcode when ML Kit detects a barcode
+    LaunchedEffect(detectedBarcode) {
+        val code = detectedBarcode ?: return@LaunchedEffect
+        lookupState = BarcodeLookupState.Loading
+        when (val outcome = ScanApi.scanBarcode(backendUrl, authToken, code)) {
+            is ScanOutcome.Success -> {
+                lookupState = BarcodeLookupState.Found(outcome.result)
+                onScanRecorded()
+            }
+            is ScanOutcome.NeedsOcr -> lookupState = BarcodeLookupState.NotFoundNeedsOcr(outcome.message)
+            is ScanOutcome.Failure -> lookupState = BarcodeLookupState.Error(outcome.message)
+        }
     }
 
     Column(
@@ -114,7 +150,6 @@ fun ScanScreen(modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.primary
         )
 
-        // Mode Toggle: Barcode vs Label OCR
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -131,7 +166,6 @@ fun ScanScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // Live CameraX Preview
         CameraPreviewBox(
             scanMode = scanMode,
             isBarcodePaused = detectedBarcode != null,
@@ -145,71 +179,36 @@ fun ScanScreen(modifier: Modifier = Modifier) {
             onError = { msg -> scanError = msg }
         )
 
-        scanError?.let { msg ->
-            Surface(
-                color = Color(0xFFFFEBEE),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = msg,
-                    color = Color(0xFFB71C1C),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
+        scanError?.let { msg -> ErrorBanner(msg) }
 
         when (scanMode) {
             ScanMode.BARCODE -> {
-                if (detectedBarcode == null) {
-                    Text(
-                        text = "Point your camera at the product barcode. It detects automatically.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Barcode Detected",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = detectedBarcode.orEmpty(),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { detectedBarcode = null },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Scan Again")
+                BarcodeResultSection(
+                    barcode = detectedBarcode,
+                    lookupState = lookupState,
+                    onScanAgain = {
+                        detectedBarcode = null
+                        lookupState = BarcodeLookupState.Idle
+                    },
+                    onRetry = {
+                        val code = detectedBarcode ?: return@BarcodeResultSection
+                        lookupState = BarcodeLookupState.Loading
+                        scope.launch {
+                            when (val outcome = ScanApi.scanBarcode(backendUrl, authToken, code)) {
+                                is ScanOutcome.Success -> {
+                                    lookupState = BarcodeLookupState.Found(outcome.result)
+                                    onScanRecorded()
                                 }
-                                Button(
-                                    onClick = { scanMode = ScanMode.OCR },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Try Label OCR")
-                                }
+                                is ScanOutcome.NeedsOcr -> lookupState = BarcodeLookupState.NotFoundNeedsOcr(outcome.message)
+                                is ScanOutcome.Failure -> lookupState = BarcodeLookupState.Error(outcome.message)
                             }
                         }
+                    },
+                    onSwitchToOcr = {
+                        scanMode = ScanMode.OCR
+                        scanError = null
                     }
-                }
+                )
             }
 
             ScanMode.OCR -> {
@@ -268,6 +267,291 @@ fun ScanScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BarcodeResultSection(
+    barcode: String?,
+    lookupState: BarcodeLookupState,
+    onScanAgain: () -> Unit,
+    onRetry: () -> Unit,
+    onSwitchToOcr: () -> Unit
+) {
+    if (barcode == null) {
+        Text(
+            text = "Point your camera at a product barcode. It will automatically fetch & analyze it.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        return
+    }
+
+    when (lookupState) {
+        BarcodeLookupState.Idle, BarcodeLookupState.Loading -> {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                    Column {
+                        Text("Barcode: $barcode", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Checking MongoDB Cache & Open Food Facts...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        is BarcodeLookupState.NotFoundNeedsOcr -> {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Not Found ($barcode)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        lookupState.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onScanAgain, modifier = Modifier.weight(1f)) {
+                            Text("Scan Again")
+                        }
+                        Button(onClick = onSwitchToOcr, modifier = Modifier.weight(1f)) {
+                            Text("Use Label OCR")
+                        }
+                    }
+                }
+            }
+        }
+
+        is BarcodeLookupState.Error -> {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ErrorBanner(lookupState.message)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onScanAgain, modifier = Modifier.weight(1f)) {
+                        Text("Scan Again")
+                    }
+                    Button(onClick = onRetry, modifier = Modifier.weight(1f)) {
+                        Text("Retry")
+                    }
+                }
+            }
+        }
+
+        is BarcodeLookupState.Found -> {
+            ProductResultCard(
+                result = lookupState.result,
+                onScanAgain = onScanAgain
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProductResultCard(
+    result: ScanBarcodeResult,
+    onScanAgain: () -> Unit
+) {
+    val product = result.product
+    val eval = result.evaluation
+    val (badgeBg, badgeText) = when (eval.verdict) {
+        "Good" -> Color(0xFFE8F5E9) to Color(0xFF1B5E20)
+        "Okay" -> Color(0xFFFFF3E0) to Color(0xFFE65100)
+        else -> Color(0xFFFFEBEE) to Color(0xFFB71C1C)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Verdict + Source header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(color = badgeBg, shape = RoundedCornerShape(50)) {
+                    Text(
+                        text = "${eval.verdict} • ${eval.score}/100",
+                        color = badgeText,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = if (result.source == "db_cache") "DB Cache" else "Open Food Facts",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = product.productName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${product.brands} • ${product.barcode}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            HorizontalDivider()
+
+            // Reasons
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Why this verdict",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                eval.reasons.forEach { reason ->
+                    Text("• $reason", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            // Nutrition per 100g
+            val nut = product.nutrition
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Nutrition (per 100 g)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    NutrientBadge("Calories", nut.energyKcal?.let { "${it.toInt()} kcal" } ?: "-")
+                    NutrientBadge("Sugar", nut.sugarsG?.let { "$it g" } ?: "-")
+                    NutrientBadge("Salt", nut.saltG?.let { "$it g" } ?: "-")
+                    NutrientBadge("Protein", nut.proteinsG?.let { "$it g" } ?: "-")
+                }
+            }
+
+            // Watchlist additives
+            if (product.watchlistFlags.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Flagged Ingredients",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFB71C1C)
+                    )
+                    product.watchlistFlags.forEach { flag ->
+                        Surface(
+                            color = Color(0xFFFFF8E1),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = flag.name,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                Text(
+                                    text = flag.note,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (product.ingredientsText.isNotBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Ingredients",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = product.ingredientsText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Button(
+                onClick = onScanAgain,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Scan Another Product")
+            }
+        }
+    }
+}
+
+@Composable
+private fun NutrientBadge(label: String, value: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ErrorBanner(message: String) {
+    Surface(
+        color = Color(0xFFFFEBEE),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = message,
+            color = Color(0xFFB71C1C),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(12.dp)
+        )
     }
 }
 
@@ -393,7 +677,7 @@ private fun CameraPreviewBox(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(300.dp)
+            .height(260.dp)
             .clip(RoundedCornerShape(18.dp))
     ) {
         AndroidView(

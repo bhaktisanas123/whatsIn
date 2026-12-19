@@ -55,6 +55,14 @@ def create_access_token(user_id: str, email: str) -> str:
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
+def decode_access_token(token: str) -> dict | None:
+    """Decode and verify a JWT token; return payload or None if invalid/expired."""
+    try:
+        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+
+
 class RegisterRequest(BaseModel):
     """Payload for creating a new WhatsIn account."""
 
