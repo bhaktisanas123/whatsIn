@@ -112,6 +112,8 @@ fun ScanScreen(
     var detectedBarcode by remember { mutableStateOf<String?>(null) }
     var lookupState by remember { mutableStateOf<BarcodeLookupState>(BarcodeLookupState.Idle) }
     var ocrText by remember { mutableStateOf("") }
+    var ocrProductName by remember { mutableStateOf("") }
+    var ocrLookupState by remember { mutableStateOf<BarcodeLookupState>(BarcodeLookupState.Idle) }
     var isProcessingOcr by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
 
@@ -166,7 +168,10 @@ fun ScanScreen(
             }
         }
 
-        val showCameraPreview = !(scanMode == ScanMode.BARCODE && detectedBarcode != null)
+        val showCameraPreview = when (scanMode) {
+            ScanMode.BARCODE -> detectedBarcode == null
+            ScanMode.OCR -> ocrLookupState !is BarcodeLookupState.Found
+        }
         if (showCameraPreview) {
             CameraPreviewBox(
                 scanMode = scanMode,
@@ -215,58 +220,133 @@ fun ScanScreen(
             }
 
             ScanMode.OCR -> {
-                Button(
-                    onClick = {
-                        isProcessingOcr = true
-                        scanError = null
-                        captureAndRecognizeText(
-                            imageCapture = imageCapture,
-                            onResult = { text ->
-                                isProcessingOcr = false
-                                ocrText = text
-                                if (text.isBlank()) {
-                                    scanError = "No text detected. Move closer in good light and try again."
-                                }
-                            },
-                            onError = { err ->
-                                isProcessingOcr = false
-                                scanError = err
+                when (val state = ocrLookupState) {
+                    is BarcodeLookupState.Found -> {
+                        ProductResultCard(
+                            result = state.result,
+                            onScanAgain = {
+                                ocrLookupState = BarcodeLookupState.Idle
+                                ocrText = ""
+                                ocrProductName = ""
+                                scanError = null
                             }
                         )
-                    },
-                    enabled = !isProcessingOcr,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    if (isProcessingOcr) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Text("Reading Ingredients...")
-                        }
-                    } else {
-                        Text("Capture Ingredients Photo", fontWeight = FontWeight.SemiBold)
                     }
-                }
 
-                if (ocrText.isNotEmpty()) {
-                    OutlinedTextField(
-                        value = ocrText,
-                        onValueChange = { ocrText = it },
-                        label = { Text("Extracted Ingredients (editable)") },
-                        minLines = 4,
-                        maxLines = 8,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    else -> {
+                        Button(
+                            onClick = {
+                                isProcessingOcr = true
+                                scanError = null
+                                ocrLookupState = BarcodeLookupState.Idle
+                                captureAndRecognizeText(
+                                    imageCapture = imageCapture,
+                                    onResult = { text ->
+                                        isProcessingOcr = false
+                                        ocrText = text
+                                        if (text.isBlank()) {
+                                            scanError = "No text detected. Move closer in good light and try again."
+                                        }
+                                    },
+                                    onError = { err ->
+                                        isProcessingOcr = false
+                                        scanError = err
+                                    }
+                                )
+                            },
+                            enabled = !isProcessingOcr && state !is BarcodeLookupState.Loading,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            if (isProcessingOcr) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Text("Reading Ingredients...")
+                                }
+                            } else {
+                                Text("Capture Ingredients Photo", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        if (ocrText.isNotEmpty()) {
+                            OutlinedTextField(
+                                value = ocrProductName,
+                                onValueChange = { ocrProductName = it },
+                                label = { Text("Product Name (optional)") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = ocrText,
+                                onValueChange = { ocrText = it },
+                                label = { Text("Extracted Label Text (editable)") },
+                                minLines = 4,
+                                maxLines = 8,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                onClick = {
+                                    scanError = null
+                                    ocrLookupState = BarcodeLookupState.Loading
+                                    scope.launch {
+                                        when (
+                                            val outcome = ScanApi.scanOcr(
+                                                rawBaseUrl = backendUrl,
+                                                token = authToken,
+                                                ocrText = ocrText,
+                                                productName = ocrProductName
+                                            )
+                                        ) {
+                                            is ScanOutcome.Success -> {
+                                                ocrLookupState = BarcodeLookupState.Found(outcome.result)
+                                                onScanRecorded()
+                                            }
+                                            is ScanOutcome.NeedsOcr -> {
+                                                ocrLookupState = BarcodeLookupState.Idle
+                                                scanError = outcome.message
+                                            }
+                                            is ScanOutcome.Failure -> {
+                                                ocrLookupState = BarcodeLookupState.Idle
+                                                scanError = outcome.message
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = state !is BarcodeLookupState.Loading,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                            ) {
+                                if (state is BarcodeLookupState.Loading) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Text("Analyzing Ingredients...")
+                                    }
+                                } else {
+                                    Text("Analyze & Get Verdict", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -413,7 +493,11 @@ private fun ProductResultCard(
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
-                        text = if (result.source == "db_cache") "DB Cache" else "Open Food Facts",
+                        text = when (result.source) {
+                            "db_cache" -> "DB Cache"
+                            "ocr_scan" -> "Label OCR"
+                            else -> "Open Food Facts"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
@@ -465,6 +549,23 @@ private fun ProductResultCard(
                     NutrientBadge("Sugar", nut.sugarsG?.let { "$it g" } ?: "-")
                     NutrientBadge("Salt", nut.saltG?.let { "$it g" } ?: "-")
                     NutrientBadge("Protein", nut.proteinsG?.let { "$it g" } ?: "-")
+                }
+            }
+
+            // Allergens (when present)
+            if (product.allergens.isNotEmpty()) {
+                Surface(
+                    color = Color(0xFFFFF3E0),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Allergens: ${product.allergens.joinToString(", ")}",
+                        color = Color(0xFFE65100),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(10.dp)
+                    )
                 }
             }
 

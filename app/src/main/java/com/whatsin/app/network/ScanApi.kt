@@ -116,6 +116,54 @@ object ScanApi {
         }
     }
 
+    /** Calls POST /scan/ocr to clean extracted label text, decode ingredients, and score it. */
+    suspend fun scanOcr(
+        rawBaseUrl: String,
+        token: String?,
+        ocrText: String,
+        productName: String? = null
+    ): ScanOutcome = withContext(Dispatchers.IO) {
+        val cleanBase = rawBaseUrl.trim().trimEnd('/')
+        if (cleanBase.isEmpty()) {
+            return@withContext ScanOutcome.Failure("Invalid backend URL.")
+        }
+
+        var conn: HttpURLConnection? = null
+        try {
+            val payload = JSONObject().apply {
+                put("ocr_text", ocrText.trim())
+                if (!productName.isNullOrBlank()) {
+                    put("product_name", productName.trim())
+                }
+            }
+            conn = (URL("$cleanBase/scan/ocr").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12000
+                readTimeout = 12000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                if (!token.isNullOrBlank()) {
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+            }
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+
+            if (code in 200..299) {
+                ScanOutcome.Success(parseScanResult(JSONObject(body)))
+            } else {
+                ScanOutcome.Failure(extractDetail(body, "OCR analysis failed ($code)"))
+            }
+        } catch (e: Exception) {
+            ScanOutcome.Failure("Network error: ${e.localizedMessage ?: "unable to reach server"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     /** Calls GET /scan/history to load weekly count and recent scans from MongoDB. */
     suspend fun getScanHistory(
         rawBaseUrl: String,

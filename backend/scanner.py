@@ -1,4 +1,4 @@
-"""Open Food Facts lookup, readable ingredient decoding, and rule-based scoring."""
+"""Open Food Facts lookup, OCR label cleanup, readable ingredient decoding, and rule-based scoring."""
 
 import re
 from typing import Any
@@ -16,6 +16,7 @@ WATCHLIST_RULES: list[tuple[str, str, str, str]] = [
     (r"\brefined\s*wheat\s*flour\b|\bmaida\b", "Refined Flour (Maida)", "moderate", "Low-fiber refined flour; check if whole grain is actually first."),
     (r"\bhydrogenated\b|\bvanaspati\b", "Hydrogenated Fat", "high", "May contain trans fats; avoid for heart health."),
     (r"\b(?:ins|e)\s*[-:]?\s*621\b|\bmonosodium\s*glutamate\b|\bmsg\b", "INS 621 (MSG)", "moderate", "Flavor enhancer; excess intake may trigger sensitivity in some people."),
+    (r"\b(?:ins|e)\s*[-:]?\s*(?:627|631|635|63)\b", "Flavour Enhancer (INS 627/631/635)", "moderate", "Savory taste booster (often paired with MSG-like seasonings in chips)."),
     (r"\b(?:ins|e)\s*[-:]?\s*102\b|\btartrazine\b", "INS 102 (Tartrazine)", "high", "Synthetic yellow dye; especially flagged for children."),
     (r"\b(?:ins|e)\s*[-:]?\s*110\b|\bsunset\s*yellow\b", "INS 110 (Sunset Yellow)", "high", "Synthetic food color; limit for children."),
     (r"\b(?:ins|e)\s*[-:]?\s*211\b|\bsodium\s*benzoate\b", "INS 211 (Sodium Benzoate)", "moderate", "Common preservative in drinks and sauces."),
@@ -27,15 +28,37 @@ WATCHLIST_RULES: list[tuple[str, str, str, str]] = [
 INGREDIENT_EXPLANATIONS: list[tuple[str, str, str]] = [
     (r"\bsugar\b|\bsucrose\b|\bcane sugar\b", "caution", "Added sugar for sweetness; excess intake raises blood sugar and calories."),
     (r"\bsalt\b|\biodised salt\b|\bsodium chloride\b", "caution", "Used for taste and preservation; watch total daily sodium."),
+    (r"\bhydrolysed vegetable protein\b|\bhydrolyzed vegetable protein\b", "caution", "Processed savory protein extract (often contains soy and free glutamates)."),
     (r"\bwhole\s*wheat\b|\boats\b|\bragi\b|\bmillet\b|\bmultigrain\b", "good", "Whole-grain base with natural fiber and nutrients."),
+    (r"\bpotato\b", "good", "Main vegetable base."),
+    (r"\brice\s*bran\b", "good", "Heart-friendlier cooking oil compared to palm oil."),
+    (r"\brice\s*flour\b", "info", "Gluten-free grain flour used for crisp texture."),
+    (r"\bmango\b|\btomato\b|\bonion\b|\bgarlic\b", "good", "Vegetable or fruit powder/seasoning."),
     (r"\bmilk\b|\bskimmed milk\b|\bmilk solids\b|\bwhey\b", "info", "Dairy ingredient providing protein and calcium (milk allergen)."),
     (r"\bhazelnut|\balmond|\bcashew|\bpeanut|\bwalnut", "info", "Nut ingredient with healthy fats (check for nut allergies)."),
     (r"\bcocoa\b", "info", "Cocoa solids for chocolate flavor and antioxidants."),
     (r"\blecithin|\bins\s*322\b|\be322\b", "info", "Emulsifier (often soy/sunflower) that keeps oil and water mixed smoothly."),
+    (r"\b(?:ins|e)\s*[-:]?\s*551\b|\banticaking\b", "info", "Anticaking agent (silicon dioxide) that prevents seasoning from clumping."),
+    (r"\b(?:ins|e)\s*[-:]?\s*(?:296|330|334|994|990)\b|\bacidity regulator\b", "info", "Acidity regulator used for tangy taste and freshness."),
+    (r"\b(?:ins|e)\s*[-:]?\s*160[a-z]?\b|\bcolour\b|\bcolor\b", "info", "Added food coloring (INS 160c is natural paprika extract)."),
     (r"\bvanillin\b|\bflavour|\bflavor", "info", "Added flavoring agent for aroma and taste."),
     (r"\bbaking\s*(soda|powder)|\bins\s*500\b|\be500\b|\bins\s*503\b", "info", "Raising agent that helps baked snacks stay crisp and airy."),
     (r"\bwater\b", "good", "Plain water base."),
     (r"\bspice|\bcondiment|\bturmeric\b|\bchilli\b|\bcumin\b|\bpepper\b", "good", "Natural spices and seasoning."),
+]
+
+OCR_TYPO_REPLACEMENTS: list[tuple[str, str]] = [
+    (r"\blodised\b", "Iodised"),
+    (r"\bCondimente\b", "Condiments"),
+    (r"\bContaing\b", "Containing"),
+    (r"\bOaric\b", "Garlic"),
+    (r"\bRice\s+Four\b", "Rice Flour"),
+    (r"\bSubetance\b", "Substance"),
+    (r"\bmonthe\b", "months"),
+    (r"\bNS\s+(\d{3,4})\b", r"INS \1"),
+    (r"\bIN9\s+(\d{2,4})\b", r"INS \1"),
+    (r"\bINS\s*63\b(?=\)|,|\s|$)", "INS 631"),
+    (r"\bINS\s*1600\b", "INS 160c"),
 ]
 
 
@@ -72,7 +95,18 @@ def _split_ingredients_respecting_parens(text: str) -> list[str]:
     tail = "".join(current).strip(" .\n\t")
     if tail:
         parts.append(tail)
-    return parts
+
+    # Expand large compound groups like "Seasoning (Salt, Sugar, INS 627, ...)" into readable sub-items
+    expanded: list[str] = []
+    for part in parts:
+        group_match = re.match(r"^([A-Za-z &]+)\s*\((.+)\)$", part)
+        if group_match and group_match.group(2).count(",") >= 2:
+            prefix = group_match.group(1).strip()
+            expanded.append(prefix)
+            expanded.extend(_split_ingredients_respecting_parens(group_match.group(2)))
+        else:
+            expanded.append(part)
+    return expanded
 
 
 def _format_ingredient_name(raw_item: str) -> str:
@@ -121,6 +155,66 @@ def parse_readable_ingredients(ingredients_text: str) -> list[dict[str, str]]:
         )
 
     return readable
+
+
+def clean_ocr_label(raw_text: str, custom_name: str | None = None) -> dict[str, Any]:
+    """Clean noisy ML Kit OCR label text and extract product name, ingredients, and allergens."""
+    normalized = raw_text.replace("\r\n", "\n")
+    for pattern, replacement in OCR_TYPO_REPLACEMENTS:
+        normalized = re.sub(pattern, replacement, normalized, flags=re.IGNORECASE)
+
+    # Extract allergen lines if present
+    allergens: list[str] = []
+    for match in re.finditer(r"(?:allergen\s*advice\s*:?|contains|may\s*contain)\s*([^\n]+)", normalized, flags=re.IGNORECASE):
+        chunk = match.group(1).strip(" .:")
+        if chunk and chunk.lower() not in [a.lower() for a in allergens]:
+            allergens.append(chunk.title())
+
+    # Isolate the INGREDIENTS block when present
+    ing_match = re.search(r"\bingredients?\b\s*:?\s*(.+)", normalized, flags=re.IGNORECASE | re.DOTALL)
+    ing_block = ing_match.group(1) if ing_match else normalized
+
+    # Stop ingredients block before allergen / shelf-life / nutrition footer lines
+    ing_block = re.split(
+        r"\b(?:allergen\s*advice|may\s*contain|shelf\s*life|best\s*before|nutritional\s*information|manufactured\s*by|net\s*weight|mrp)\b",
+        ing_block,
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )[0]
+
+    # Remove footnote lines like "*Used as natural flavouring agent"
+    clean_lines = [
+        line.strip(" *\"'")
+        for line in ing_block.splitlines()
+        if line.strip() and not re.search(r"used\s+as\s+natural\s+flavouring", line, flags=re.IGNORECASE)
+    ]
+    ingredients_text = re.sub(r"\s+", " ", " ".join(clean_lines)).strip(" ,.")
+
+    # Infer product name from non-FSSAI lines if user didn't enter one
+    product_name = (custom_name or "").strip()
+    if not product_name:
+        header_part = normalized[: ing_match.start()] if ing_match else ""
+        candidate_lines = [
+            ln.strip()
+            for ln in header_part.splitlines()
+            if ln.strip()
+            and not re.search(r"fssai|sssat|lic|^\d{6,}|^ie\s*ne", ln, flags=re.IGNORECASE)
+        ]
+        product_name = " ".join(candidate_lines[:2]).strip() or "Scanned Food Label"
+
+    watchlist = detect_watchlist_flags(ingredients_text, [])
+    readable_ingredients = parse_readable_ingredients(ingredients_text)
+
+    return {
+        "barcode": "OCR-SCAN",
+        "product_name": product_name,
+        "brands": "Label OCR Scan",
+        "ingredients_text": ingredients_text,
+        "readable_ingredients": readable_ingredients,
+        "nutrition_per_100g": {},
+        "allergens": allergens,
+        "watchlist_flags": watchlist,
+    }
 
 
 def fetch_open_food_facts(barcode: str) -> dict[str, Any] | None:
@@ -189,6 +283,7 @@ def evaluate_product(product: dict[str, Any], user_age: int | None = None) -> di
     reasons: list[str] = []
     nutrition = product.get("nutrition_per_100g") or {}
     flags = product.get("watchlist_flags") or []
+    ingredients_lower = (product.get("ingredients_text") or "").lower()
 
     sugars = nutrition.get("sugars_g")
     if sugars is not None:
@@ -200,6 +295,9 @@ def evaluate_product(product: dict[str, Any], user_age: int | None = None) -> di
             reasons.append(f"Moderate-high sugar ({sugars} g per 100 g).")
         elif sugars <= 5.0:
             reasons.append(f"Low sugar ({sugars} g per 100 g).")
+    elif re.search(r"\bsugar\b|\bsucrose\b", ingredients_lower):
+        score -= 10
+        reasons.append("Contains added sugar in the ingredient list.")
 
     salt = nutrition.get("salt_g")
     if salt is None and nutrition.get("sodium_g") is not None:
@@ -211,6 +309,9 @@ def evaluate_product(product: dict[str, Any], user_age: int | None = None) -> di
         elif salt > 0.6:
             score -= 10
             reasons.append(f"Moderate salt ({salt} g per 100 g).")
+    elif re.search(r"\bsalt\b|\biodised salt\b", ingredients_lower):
+        score -= 5
+        reasons.append("Contains added salt in seasoning.")
 
     sat_fat = nutrition.get("saturated_fat_g")
     if sat_fat is not None and sat_fat > 5.0:
@@ -226,7 +327,7 @@ def evaluate_product(product: dict[str, Any], user_age: int | None = None) -> di
     if mod_risk_flags:
         score -= min(20, len(mod_risk_flags) * 8)
         names = ", ".join(f["name"] for f in mod_risk_flags)
-        reasons.append(f"Contains processed ingredients: {names}.")
+        reasons.append(f"Contains processed ingredients/enhancers: {names}.")
 
     protein = nutrition.get("proteins_g")
     fiber = nutrition.get("fiber_g")
@@ -252,6 +353,6 @@ def evaluate_product(product: dict[str, Any], user_age: int | None = None) -> di
         verdict = "Avoid"
 
     if not reasons:
-        reasons.append("Limited nutrition details available; review the ingredient list carefully.")
+        reasons.append("No high-risk additives detected in the ingredient list.")
 
     return {"score": score, "verdict": verdict, "reasons": reasons}

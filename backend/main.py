@@ -22,7 +22,12 @@ from auth import (  # noqa: E402
     hash_password,
     verify_password,
 )
-from scanner import evaluate_product, fetch_open_food_facts, parse_readable_ingredients  # noqa: E402
+from scanner import (  # noqa: E402
+    clean_ocr_label,
+    evaluate_product,
+    fetch_open_food_facts,
+    parse_readable_ingredients,
+)
 
 MONGO_URI = os.getenv("MONGO_URI")
 if not MONGO_URI:
@@ -49,6 +54,13 @@ class BarcodeScanRequest(BaseModel):
     """Payload for looking up a scanned product barcode."""
 
     barcode: str = Field(..., min_length=4, max_length=32)
+
+
+class OcrScanRequest(BaseModel):
+    """Payload for analyzing raw OCR text extracted from a food label."""
+
+    ocr_text: str = Field(..., min_length=3, max_length=5000)
+    product_name: str | None = Field(default=None, max_length=100)
 
 
 def serialize_user(user_doc: dict) -> dict:
@@ -200,6 +212,53 @@ def scan_barcode(
             "nutrition_per_100g": product_data.get("nutrition_per_100g", {}),
             "allergens": product_data.get("allergens", []),
             "watchlist_flags": product_data.get("watchlist_flags", []),
+        },
+        "evaluation": evaluation,
+    }
+
+
+@app.post("/scan/ocr")
+def scan_ocr(
+    payload: OcrScanRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Clean OCR label text, decode ingredients, evaluate verdict, and log scan history."""
+    user_doc = get_optional_user(authorization)
+    product_data = clean_ocr_label(payload.ocr_text, custom_name=payload.product_name)
+    if not product_data.get("ingredients_text"):
+        raise HTTPException(
+            status_code=422,
+            detail="Could not find readable ingredients in the captured text. Please edit or retake photo.",
+        )
+
+    user_age = user_doc.get("age") if user_doc else None
+    evaluation = evaluate_product(product_data, user_age=user_age)
+
+    if user_doc:
+        scan_history_collection.insert_one(
+            {
+                "user_id": str(user_doc["_id"]),
+                "barcode": "OCR-SCAN",
+                "product_name": product_data["product_name"],
+                "brands": product_data["brands"],
+                "verdict": evaluation["verdict"],
+                "score": evaluation["score"],
+                "source": "ocr_scan",
+                "scanned_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+
+    return {
+        "source": "ocr_scan",
+        "product": {
+            "barcode": product_data["barcode"],
+            "product_name": product_data["product_name"],
+            "brands": product_data["brands"],
+            "ingredients_text": product_data["ingredients_text"],
+            "readable_ingredients": product_data["readable_ingredients"],
+            "nutrition_per_100g": product_data["nutrition_per_100g"],
+            "allergens": product_data["allergens"],
+            "watchlist_flags": product_data["watchlist_flags"],
         },
         "evaluation": evaluation,
     }
