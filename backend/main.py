@@ -22,7 +22,7 @@ from auth import (  # noqa: E402
     hash_password,
     verify_password,
 )
-from scanner import evaluate_product, fetch_open_food_facts  # noqa: E402
+from scanner import evaluate_product, fetch_open_food_facts, parse_readable_ingredients  # noqa: E402
 
 MONGO_URI = os.getenv("MONGO_URI")
 if not MONGO_URI:
@@ -185,6 +185,10 @@ def scan_barcode(
             }
         )
 
+    readable_ingredients = product_data.get("readable_ingredients")
+    if readable_ingredients is None:
+        readable_ingredients = parse_readable_ingredients(product_data.get("ingredients_text", ""))
+
     return {
         "source": source,
         "product": {
@@ -192,6 +196,7 @@ def scan_barcode(
             "product_name": product_data["product_name"],
             "brands": product_data["brands"],
             "ingredients_text": product_data.get("ingredients_text", ""),
+            "readable_ingredients": readable_ingredients,
             "nutrition_per_100g": product_data.get("nutrition_per_100g", {}),
             "allergens": product_data.get("allergens", []),
             "watchlist_flags": product_data.get("watchlist_flags", []),

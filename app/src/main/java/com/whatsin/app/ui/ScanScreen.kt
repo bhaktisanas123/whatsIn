@@ -166,18 +166,21 @@ fun ScanScreen(
             }
         }
 
-        CameraPreviewBox(
-            scanMode = scanMode,
-            isBarcodePaused = detectedBarcode != null,
-            imageCapture = imageCapture,
-            onBarcodeDetected = { value ->
-                if (detectedBarcode == null) {
-                    detectedBarcode = value
-                    scanError = null
-                }
-            },
-            onError = { msg -> scanError = msg }
-        )
+        val showCameraPreview = !(scanMode == ScanMode.BARCODE && detectedBarcode != null)
+        if (showCameraPreview) {
+            CameraPreviewBox(
+                scanMode = scanMode,
+                isBarcodePaused = detectedBarcode != null,
+                imageCapture = imageCapture,
+                onBarcodeDetected = { value ->
+                    if (detectedBarcode == null) {
+                        detectedBarcode = value
+                        scanError = null
+                    }
+                },
+                onError = { msg -> scanError = msg }
+            )
+        }
 
         scanError?.let { msg -> ErrorBanner(msg) }
 
@@ -497,7 +500,66 @@ private fun ProductResultCard(
                 }
             }
 
-            if (product.ingredientsText.isNotBlank()) {
+            if (product.readableIngredients.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Ingredients Explained (${product.readableIngredients.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    product.readableIngredients.forEachIndexed { index, item ->
+                        val (tagBg, tagFg, tagLabel) = when (item.risk) {
+                            "high" -> Triple(Color(0xFFFFEBEE), Color(0xFFB71C1C), "High Risk")
+                            "moderate" -> Triple(Color(0xFFFFF3E0), Color(0xFFE65100), "Moderate")
+                            "caution" -> Triple(Color(0xFFFFF8E1), Color(0xFF9A6700), "Watch")
+                            "good" -> Triple(Color(0xFFE8F5E9), Color(0xFF1B5E20), "Good")
+                            else -> Triple(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                "Info"
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${index + 1}. ${item.name}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Surface(color = tagBg, shape = RoundedCornerShape(50)) {
+                                        Text(
+                                            text = tagLabel,
+                                            color = tagFg,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = item.explanation,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (product.ingredientsText.isNotBlank()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = "Ingredients",

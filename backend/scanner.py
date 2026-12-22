@@ -1,4 +1,4 @@
-"""Open Food Facts lookup, ingredient watchlist decoding, and rule-based scoring."""
+"""Open Food Facts lookup, readable ingredient decoding, and rule-based scoring."""
 
 import re
 from typing import Any
@@ -23,6 +23,21 @@ WATCHLIST_RULES: list[tuple[str, str, str, str]] = [
     (r"\bcaffeine\b", "Caffeine", "moderate", "Stimulant; avoid for young children."),
 ]
 
+# Plain-English explanations for everyday & additive ingredients
+INGREDIENT_EXPLANATIONS: list[tuple[str, str, str]] = [
+    (r"\bsugar\b|\bsucrose\b|\bcane sugar\b", "caution", "Added sugar for sweetness; excess intake raises blood sugar and calories."),
+    (r"\bsalt\b|\biodised salt\b|\bsodium chloride\b", "caution", "Used for taste and preservation; watch total daily sodium."),
+    (r"\bwhole\s*wheat\b|\boats\b|\bragi\b|\bmillet\b|\bmultigrain\b", "good", "Whole-grain base with natural fiber and nutrients."),
+    (r"\bmilk\b|\bskimmed milk\b|\bmilk solids\b|\bwhey\b", "info", "Dairy ingredient providing protein and calcium (milk allergen)."),
+    (r"\bhazelnut|\balmond|\bcashew|\bpeanut|\bwalnut", "info", "Nut ingredient with healthy fats (check for nut allergies)."),
+    (r"\bcocoa\b", "info", "Cocoa solids for chocolate flavor and antioxidants."),
+    (r"\blecithin|\bins\s*322\b|\be322\b", "info", "Emulsifier (often soy/sunflower) that keeps oil and water mixed smoothly."),
+    (r"\bvanillin\b|\bflavour|\bflavor", "info", "Added flavoring agent for aroma and taste."),
+    (r"\bbaking\s*(soda|powder)|\bins\s*500\b|\be500\b|\bins\s*503\b", "info", "Raising agent that helps baked snacks stay crisp and airy."),
+    (r"\bwater\b", "good", "Plain water base."),
+    (r"\bspice|\bcondiment|\bturmeric\b|\bchilli\b|\bcumin\b|\bpepper\b", "good", "Natural spices and seasoning."),
+]
+
 
 def _safe_float(value: Any) -> float | None:
     """Convert a numeric field to a rounded float when present."""
@@ -32,6 +47,80 @@ def _safe_float(value: Any) -> float | None:
         return round(float(value), 2)
     except (TypeError, ValueError):
         return None
+
+
+def _split_ingredients_respecting_parens(text: str) -> list[str]:
+    """Split ingredient text by commas/semicolons while keeping parenthesized groups intact."""
+    cleaned = re.sub(r"^(ingredients?\s*:?\s*)", "", text.strip(), flags=re.IGNORECASE)
+    parts: list[str] = []
+    current: list[str] = []
+    depth = 0
+    for ch in cleaned:
+        if ch in "([":
+            depth += 1
+            current.append(ch)
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+            current.append(ch)
+        elif ch in ",;" and depth == 0:
+            item = "".join(current).strip(" .\n\t")
+            if item:
+                parts.append(item)
+            current = []
+        else:
+            current.append(ch)
+    tail = "".join(current).strip(" .\n\t")
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _format_ingredient_name(raw_item: str) -> str:
+    """Normalize ingredient casing into clean sentence case."""
+    letters_only = [c for c in raw_item if c.isalpha()]
+    if letters_only and sum(c.isupper() for c in letters_only) / len(letters_only) > 0.7:
+        return raw_item.lower().capitalize()
+    return raw_item[:1].upper() + raw_item[1:] if raw_item else raw_item
+
+
+def parse_readable_ingredients(ingredients_text: str) -> list[dict[str, str]]:
+    """Turn a raw ingredient paragraph into a list of readable items with plain explanations."""
+    if not ingredients_text or not ingredients_text.strip():
+        return []
+
+    raw_items = _split_ingredients_respecting_parens(ingredients_text)
+    readable: list[dict[str, str]] = []
+
+    for item in raw_items[:25]:
+        lower = item.lower()
+        display_name = _format_ingredient_name(item)
+        risk = "info"
+        explanation = "Standard food ingredient."
+
+        matched_watchlist = False
+        for pattern, label, w_risk, w_note in WATCHLIST_RULES:
+            if re.search(pattern, lower):
+                risk = w_risk
+                explanation = f"{label}: {w_note}"
+                matched_watchlist = True
+                break
+
+        if not matched_watchlist:
+            for pattern, i_risk, i_note in INGREDIENT_EXPLANATIONS:
+                if re.search(pattern, lower):
+                    risk = i_risk
+                    explanation = i_note
+                    break
+
+        readable.append(
+            {
+                "name": display_name,
+                "risk": risk,
+                "explanation": explanation,
+            }
+        )
+
+    return readable
 
 
 def fetch_open_food_facts(barcode: str) -> dict[str, Any] | None:
@@ -69,12 +158,14 @@ def fetch_open_food_facts(barcode: str) -> dict[str, Any] | None:
     additives_tags = [str(tag) for tag in (raw.get("additives_tags") or [])]
     allergens_tags = [str(tag).replace("en:", "") for tag in (raw.get("allergens_tags") or [])]
     watchlist = detect_watchlist_flags(ingredients_text, additives_tags)
+    readable_ingredients = parse_readable_ingredients(ingredients_text)
 
     return {
         "barcode": barcode,
         "product_name": (raw.get("product_name") or "").strip() or f"Product {barcode}",
         "brands": (raw.get("brands") or "").strip() or "Unknown brand",
         "ingredients_text": ingredients_text,
+        "readable_ingredients": readable_ingredients,
         "nutrition_per_100g": nutrition,
         "additives_tags": additives_tags,
         "allergens": allergens_tags,

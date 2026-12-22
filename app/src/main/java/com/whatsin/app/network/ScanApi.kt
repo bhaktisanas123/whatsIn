@@ -23,11 +23,18 @@ data class WatchlistFlag(
     val note: String
 )
 
+data class ReadableIngredient(
+    val name: String,
+    val risk: String,
+    val explanation: String
+)
+
 data class ScannedProduct(
     val barcode: String,
     val productName: String,
     val brands: String,
     val ingredientsText: String,
+    val readableIngredients: List<ReadableIngredient>,
     val nutrition: NutritionPer100g,
     val allergens: List<String>,
     val watchlistFlags: List<WatchlistFlag>
@@ -173,6 +180,16 @@ object ScanApi {
             )
         }
 
+        val readableArr = prod.optJSONArray("readable_ingredients") ?: JSONArray()
+        val readableIngredients = (0 until readableArr.length()).map { i ->
+            val obj = readableArr.getJSONObject(i)
+            ReadableIngredient(
+                name = obj.optString("name"),
+                risk = obj.optString("risk", "info"),
+                explanation = obj.optString("explanation")
+            )
+        }
+
         val reasonsArr = eval.optJSONArray("reasons") ?: JSONArray()
         val reasons = (0 until reasonsArr.length()).map { reasonsArr.optString(it) }
 
@@ -183,6 +200,7 @@ object ScanApi {
                 productName = prod.optString("product_name"),
                 brands = prod.optString("brands"),
                 ingredientsText = prod.optString("ingredients_text"),
+                readableIngredients = readableIngredients,
                 nutrition = NutritionPer100g(
                     energyKcal = nut.optNullableDouble("energy_kcal"),
                     sugarsG = nut.optNullableDouble("sugars_g"),
