@@ -1,50 +1,153 @@
 package com.whatsin.app.ui.theme
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
-private val DarkColorScheme = darkColorScheme(
-    primary = MintLight,
-    onPrimary = DeepPine,
-    primaryContainer = ForestGreenDark,
-    onPrimaryContainer = MintContainer,
-    secondary = WarmAmber,
-    background = DarkSurface,
-    surface = DarkCard,
-    onBackground = Color(0xFFECF3EE),
-    onSurface = Color(0xFFECF3EE)
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** Extra design tokens that Material's ColorScheme has no slot for. */
+@Immutable
+data class WhatsInExtras(
+    val isDark: Boolean,
+    val border: Color,
+    val shadow: Color,
+    val marker: Color,
+    val glitter: List<Color>
 )
 
+private val LightExtras = WhatsInExtras(
+    isDark = false,
+    border = Ink,
+    shadow = Ink,
+    marker = Mango,
+    glitter = GlitterColors
+)
+
+private val DarkExtras = WhatsInExtras(
+    isDark = true,
+    border = Moon,
+    shadow = Blueberry,
+    marker = Mango,
+    glitter = GlitterColors
+)
+
+val LocalWhatsInExtras = staticCompositionLocalOf { LightExtras }
+
+/** Lets any screen read or change the light/dark preference (used by Landing now, Profile later). */
+class ThemeController(
+    val mode: ThemeMode,
+    val isDark: Boolean,
+    val setMode: (ThemeMode) -> Unit
+)
+
+val LocalThemeController = staticCompositionLocalOf { ThemeController(ThemeMode.SYSTEM, false) {} }
+
 private val LightColorScheme = lightColorScheme(
-    primary = ForestGreen,
+    primary = Blueberry,
     onPrimary = Color.White,
-    primaryContainer = MintContainer,
-    onPrimaryContainer = DeepPine,
-    secondary = WarmAmber,
-    onSecondary = Color.White,
-    background = SoftCreamBackground,
-    surface = CardWhite,
-    surfaceVariant = Color(0xFFEBF3EE),
-    onBackground = DeepPine,
-    onSurface = DeepPine,
-    onSurfaceVariant = MutedSlate,
-    outline = SoftBorder
+    primaryContainer = Lavender,
+    onPrimaryContainer = Ink,
+    secondary = Mango,
+    onSecondary = Ink,
+    secondaryContainer = MangoSoft,
+    onSecondaryContainer = Ink,
+    tertiary = Bubblegum,
+    onTertiary = Ink,
+    tertiaryContainer = BubblegumSoft,
+    onTertiaryContainer = Ink,
+    background = Oat,
+    onBackground = Ink,
+    surface = Cream,
+    onSurface = Ink,
+    surfaceVariant = SandVariant,
+    onSurfaceVariant = InkSoft,
+    surfaceContainer = Cream,
+    surfaceContainerLow = Cream,
+    surfaceContainerHigh = SandVariant,
+    surfaceContainerHighest = SandVariant,
+    outline = Ink,
+    outlineVariant = SandLine,
+    error = VerdictAvoid,
+    onError = Color.White,
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF5C0A06)
+)
+
+private val DarkColorScheme = darkColorScheme(
+    primary = BlueberryLight,
+    onPrimary = Plum,
+    primaryContainer = Color(0xFF3A2C8F),
+    onPrimaryContainer = Color(0xFFE6E0FF),
+    secondary = Mango,
+    onSecondary = Ink,
+    secondaryContainer = Color(0xFF5C4210),
+    onSecondaryContainer = MangoSoft,
+    tertiary = Color(0xFFFF7DA2),
+    onTertiary = Plum,
+    tertiaryContainer = Color(0xFF5E2038),
+    onTertiaryContainer = BubblegumSoft,
+    background = Plum,
+    onBackground = Moon,
+    surface = PlumCard,
+    onSurface = Moon,
+    surfaceVariant = PlumHigh,
+    onSurfaceVariant = MoonSoft,
+    surfaceContainer = PlumCard,
+    surfaceContainerLow = PlumCard,
+    surfaceContainerHigh = PlumHigh,
+    surfaceContainerHighest = PlumHigh,
+    outline = Color(0xFF8E83B0),
+    outlineVariant = Color(0xFF3A3150),
+    error = Color(0xFFFF8A80),
+    onError = Plum,
+    errorContainer = Color(0xFF5C1A17),
+    onErrorContainer = Color(0xFFFFDAD6)
 )
 
 @Composable
 fun WhatsInTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalWhatsInExtras provides if (dark) DarkExtras else LightExtras,
+        LocalThemeController provides ThemeController(themeMode, dark, onThemeModeChange)
+    ) {
+        MaterialTheme(
+            colorScheme = if (dark) DarkColorScheme else LightColorScheme,
+            typography = WhatsInTypography,
+            shapes = WhatsInShapes,
+            content = content
+        )
+    }
 }

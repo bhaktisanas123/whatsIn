@@ -71,8 +71,8 @@ object AuthApi {
         try {
             conn = (URL("$cleanBase$path").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 7000
-                readTimeout = 7000
+                connectTimeout = 30000
+                readTimeout = 45000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             }

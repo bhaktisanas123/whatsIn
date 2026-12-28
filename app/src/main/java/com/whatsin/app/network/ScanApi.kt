@@ -88,8 +88,8 @@ object ScanApi {
             val payload = JSONObject().put("barcode", barcode.trim())
             conn = (URL("$cleanBase/scan/barcode").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 12000
-                readTimeout = 12000
+                connectTimeout = 30000
+                readTimeout = 45000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 if (!token.isNullOrBlank()) {
@@ -138,8 +138,8 @@ object ScanApi {
             }
             conn = (URL("$cleanBase/scan/ocr").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 12000
-                readTimeout = 12000
+                connectTimeout = 30000
+                readTimeout = 45000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 if (!token.isNullOrBlank()) {
@@ -177,8 +177,8 @@ object ScanApi {
         try {
             conn = (URL("$cleanBase/scan/history").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 7000
-                readTimeout = 7000
+                connectTimeout = 30000
+                readTimeout = 45000
                 setRequestProperty("Authorization", "Bearer $token")
             }
             if (conn.responseCode !in 200..299) return@withContext null
