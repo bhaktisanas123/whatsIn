@@ -2,17 +2,34 @@ package com.whatsin.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val ForestGreen = Color(0xFF1B7F4B)
-val ForestGreenDark = Color(0xFF135C36)
-val MintContainer = Color(0xFFDDF3E6)
-val DeepPine = Color(0xFF0E2F1E)
+// ---------- Matte base (light) ----------
+val Oat = Color(0xFFF7F7F4)          // page background
+val Cream = Color(0xFFFFFFFF)        // cards
+val Ink = Color(0xFF1F2523)          // text + borders + hard shadows
+val InkSoft = Color(0xFF5F6863)      // secondary text
+val SandVariant = Color(0xFFEFF1EC)
+val SandLine = Color(0xFFE1E4DE)
 
-val WarmAmber = Color(0xFFE07A22)
-val SoftCreamBackground = Color(0xFFF6FAF7)
-val CardWhite = Color(0xFFFFFFFF)
-val SoftBorder = Color(0xFFD6E5DC)
-val MutedSlate = Color(0xFF52665B)
+// ---------- Matte base (dark) ----------
+val Plum = Color(0xFF121513)
+val PlumCard = Color(0xFF1A1F1C)
+val PlumHigh = Color(0xFF242B27)
+val Moon = Color(0xFFE8ECE9)
+val MoonSoft = Color(0xFFA5AFA9)
 
-val MintLight = Color(0xFF7BE0A8)
-val DarkSurface = Color(0xFF101914)
-val DarkCard = Color(0xFF19261F)
+// ---------- Punchy accents ----------
+val Blueberry = Color(0xFF2F6B4F)
+val BlueberryLight = Color(0xFF8CC7A6)
+val Lavender = Color(0xFFE3EFE8)
+val Mango = Color(0xFFC99A4A)
+val MangoSoft = Color(0xFFF4ECDD)
+val Bubblegum = Color(0xFF5B7C99)
+val BubblegumSoft = Color(0xFFE6EDF3)
+
+// ---------- Verdicts (same in light + dark) ----------
+val VerdictGood = Color(0xFF3E8E68)
+val VerdictOkay = Color(0xFFD19A3E)
+val VerdictAvoid = Color(0xFFB5473C)
+
+// ---------- Glitter (sparkles, sweeps, scan line) ----------
+val GlitterColors = List(4) { Color(0xFF2F6B4F) }
