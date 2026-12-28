@@ -103,7 +103,7 @@ fun PopCard(
             .padding(end = shadowOffset, bottom = shadowOffset)
             .popShadow(shape, x.shadow, shadowOffset)
             .background(container, shape)
-            .border(2.dp, x.border, shape)
+            .border(1.dp, x.border, shape)
             .padding(contentPadding),
         content = content
     )
@@ -128,13 +128,13 @@ fun PopButton(
     val x = LocalWhatsInExtras.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val shadow = 5.dp
+    val shadow = 0.dp
     val lift by animateDpAsState(
         targetValue = if (pressed) 0.dp else shadow,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
         label = "lift"
     )
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(14.dp)
 
     Box(modifier = modifier.padding(end = shadow, bottom = shadow)) {
         Box(
@@ -147,12 +147,9 @@ fun PopButton(
                 }
                 .popShadow(shape, x.shadow, lift)
                 .background(if (enabled) container else container.copy(alpha = 0.55f), shape)
-                .border(2.dp, x.border, shape)
+                .border(1.dp, x.border, shape)
                 .clip(shape)
-                .then(if (glitter && enabled) Modifier.glitterSweep() else Modifier)
                 .clickable(
-                    interactionSource = interaction,
-                    indication = null,
                     enabled = enabled && !loading,
                     onClick = onClick
                 ),
@@ -195,7 +192,7 @@ fun PopChip(
         modifier = modifier
             .height(48.dp)
             .background(bg, shape)
-            .border(2.dp, x.border, shape)
+            .border(1.dp, x.border, shape)
             .clip(shape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -299,22 +296,19 @@ fun SparkleField(
 // ---------------------------------------------------------------------------
 
 @Composable
-fun Modifier.popIn(index: Int, stepMs: Int = 90): Modifier {
+fun Modifier.popIn(index: Int, stepMs: Int = 40): Modifier {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(index * stepMs.toLong())
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessLow)
+            animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
         )
     }
     return this.graphicsLayer {
         val v = progress.value
         alpha = v.coerceIn(0f, 1f)
-        translationY = (1f - v) * 56.dp.toPx()
-        val s = 0.94f + 0.06f * v
-        scaleX = s
-        scaleY = s
+        translationY = (1f - v) * 12.dp.toPx()
     }
 }
 
@@ -331,12 +325,12 @@ fun ThemeToggleButton(
     val x = LocalWhatsInExtras.current
     val shape = CircleShape
     val container by animateColorAsState(
-        if (isDark) Color(0xFF3A2C8F) else Color(0xFFFFB020),
+        if (isDark) Color(0xFF242B27) else Color(0xFFFFFFFF),
         label = "toggleBg"
     )
-    val iconColor = if (isDark) Color(0xFFF4EEFF) else Color(0xFF1D1630)
+    val iconColor = if (isDark) Color(0xFFE8ECE9) else Color(0xFF1F2523)
     val rot by animateFloatAsState(
-        targetValue = if (isDark) 360f else 0f,
+        targetValue = 0f,
         animationSpec = tween(650),
         label = "toggleRot"
     )
@@ -346,7 +340,7 @@ fun ThemeToggleButton(
             .size(46.dp)
             .popShadow(shape, x.shadow, 3.dp)
             .background(container, shape)
-            .border(2.dp, x.border, shape)
+            .border(1.dp, x.border, shape)
             .clip(shape)
             .clickable(onClick = onClick)
     ) {

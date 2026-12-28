@@ -23,9 +23,9 @@ import kotlin.math.sin
 val WhatsInShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 /** A food-label / receipt ticket: rounded rectangle with a semicircle notch cut into each side. */
@@ -57,19 +57,7 @@ class ScallopShape(
     private val depth: Float = 0.07f
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val base = min(cx, cy) / (1f + depth)
-        val path = Path()
-        val steps = 180
-        for (i in 0..steps) {
-            val a = (i.toFloat() / steps) * 2f * PI.toFloat()
-            val r = base * (1f + depth * cos(bumps * a))
-            val x = cx + r * cos(a)
-            val y = cy + r * sin(a)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        path.close()
-        return Outline.Generic(path)
+        // Plain circle: calmer than the old wavy sticker edge.
+        return Outline.Generic(Path().apply { addOval(Rect(Offset.Zero, size)) })
     }
 }

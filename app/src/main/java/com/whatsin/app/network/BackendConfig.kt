@@ -10,5 +10,5 @@ object BackendConfig {
      * Debug builds can still override it from the "Developer: change server URL" box on the
      * login screen, and that choice is remembered.
      */
-    const val DEFAULT_URL = "https://whatsin-api.onrender.com"
+    const val DEFAULT_URL = "https://whatsin-hofu.onrender.com"
 }

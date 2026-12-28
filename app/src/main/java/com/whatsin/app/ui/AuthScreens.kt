@@ -335,8 +335,7 @@ fun CreateAccountScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .popIn(4),
-            loading = isLoading,
-            glitter = true
+            loading = isLoading
         )
         SlowServerHint(isLoading)
 
@@ -475,8 +474,7 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .popIn(2),
-            loading = isLoading,
-            glitter = true
+            loading = isLoading
         )
         SlowServerHint(isLoading)
 
@@ -536,7 +534,7 @@ private fun AuthHeader(
             text = buildAnnotatedString {
                 append(lead)
                 append("\n")
-                withStyle(SpanStyle(background = x.marker, color = Ink)) { append(" $marked ") }
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append(marked) }
             },
             style = MaterialTheme.typography.displaySmall,
             color = cs.onBackground

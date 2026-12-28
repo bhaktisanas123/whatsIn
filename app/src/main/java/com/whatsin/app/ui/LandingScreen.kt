@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -121,24 +120,15 @@ fun LandingScreen(
             modifier = Modifier.popIn(1),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(Modifier.fillMaxWidth()) {
-                SparkleField(
-                    modifier = Modifier
-                        .matchParentSize(),
-                    count = 8,
-                    seed = 11,
-                    xFrom = 0.62f
-                )
                 Text(
                     text = buildAnnotatedString {
                         append("Know what's\n")
-                        withStyle(SpanStyle(background = x.marker, color = Ink)) { append(" really in ") }
+                        withStyle(SpanStyle(color = cs.primary)) { append("really in") }
                         append("\nyour snack.")
                     },
                     style = MaterialTheme.typography.displayMedium,
                     color = cs.onBackground
                 )
-            }
             Text(
                 text = "Scan any Indian packaged snack. We decode hidden sugars, INS codes and sneaky front-of-pack claims, then tell you straight: Good, Okay or Avoid.",
                 style = MaterialTheme.typography.bodyLarge,
@@ -164,28 +154,28 @@ fun LandingScreen(
             badge = "1",
             badgeColor = cs.primary,
             badgeTextColor = cs.onPrimary,
-            container = cs.primaryContainer,
-            contentColor = cs.onPrimaryContainer,
+            container = cs.surface,
+            contentColor = cs.onSurface,
             title = "Barcode + label OCR",
             description = "Scan a barcode in a second, or snap the ingredient panel when a local snack isn't in the database."
         )
         FeatureTile(
             index = 5,
             badge = "2",
-            badgeColor = Mango,
-            badgeTextColor = Ink,
-            container = cs.secondaryContainer,
-            contentColor = cs.onSecondaryContainer,
+            badgeColor = cs.primary,
+            badgeTextColor = cs.onPrimary,
+            container = cs.surface,
+            contentColor = cs.onSurface,
             title = "Verdicts made for you",
             description = "Clear Good / Okay / Avoid scores that consider your age, with family profiles for diabetes, BP and Veg/Jain on the way."
         )
         FeatureTile(
             index = 6,
             badge = "3",
-            badgeColor = cs.tertiary,
-            badgeTextColor = cs.onTertiary,
-            container = cs.tertiaryContainer,
-            contentColor = cs.onTertiaryContainer,
+            badgeColor = cs.primary,
+            badgeTextColor = cs.onPrimary,
+            container = cs.surface,
+            contentColor = cs.onSurface,
             title = "Better swaps, free AI chat",
             description = "Find cheaper, healthier ₹/100 g alternatives, track your monthly basket and ask questions in plain language."
         )
@@ -201,8 +191,7 @@ fun LandingScreen(
             PopButton(
                 text = "Create my account",
                 onClick = onGetStarted,
-                modifier = Modifier.fillMaxWidth(),
-                glitter = true
+                modifier = Modifier.fillMaxWidth()
             )
             PopButton(
                 text = "I already have an account",
@@ -235,12 +224,11 @@ private fun LogoMark() {
     Box(
         modifier = Modifier
             .size(44.dp)
-            .background(Mango, shape)
-            .border(2.dp, x.border, shape),
+            .background(MaterialTheme.colorScheme.primary, shape),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.size(22.dp)) {
-            drawPath(starPath(size.width / 2f, size.height / 2f, size.minDimension / 2f), Ink)
+            drawPath(starPath(size.width / 2f, size.height / 2f, size.minDimension / 2f), Color.White)
         }
     }
 }
@@ -348,15 +336,6 @@ private fun LabelScanCard(modifier: Modifier = Modifier) {
         ),
         label = "scanLine"
     )
-    val bob by transition.animateFloat(
-        initialValue = -4f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            tween(1800, easing = FastOutSlowInEasing),
-            RepeatMode.Reverse
-        ),
-        label = "bob"
-    )
 
     val shape = TicketShape(corner = 26.dp, notchRadius = 13.dp, notchAt = 0.7f)
     val glitter = x.glitter
@@ -366,7 +345,7 @@ private fun LabelScanCard(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 20.dp)
-            .graphicsLayer { rotationZ = -1.6f }
+            .graphicsLayer { }
     ) {
         Box(
             modifier = Modifier
@@ -388,27 +367,13 @@ private fun LabelScanCard(modifier: Modifier = Modifier) {
                         strokeWidth = 2.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f))
                     )
-                    // glitter scan line
+                    // quiet scan line
                     val sy = size.height * scan
-                    val glow = 46.dp.toPx()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                glitter[1].copy(alpha = 0.28f),
-                                Color.Transparent
-                            ),
-                            startY = sy - glow,
-                            endY = sy + glow
-                        ),
-                        topLeft = Offset(0f, sy - glow),
-                        size = Size(size.width, glow * 2)
-                    )
                     drawLine(
-                        brush = Brush.horizontalGradient(glitter),
+                        color = glitter[0].copy(alpha = 0.35f),
                         start = Offset(0f, sy),
                         end = Offset(size.width, sy),
-                        strokeWidth = 3.dp.toPx()
+                        strokeWidth = 1.5.dp.toPx()
                     )
                 }
         ) {
@@ -471,9 +436,7 @@ private fun LabelScanCard(modifier: Modifier = Modifier) {
                 .align(Alignment.TopEnd)
                 .offset(x = 4.dp, y = (-20).dp)
                 .graphicsLayer {
-                    rotationZ = 12f
-                    translationY = bob.dp.toPx()
-                }
+                                    }
         ) { s ->
             VerdictSticker(score = s.score, label = s.label, tone = s.tone)
         }

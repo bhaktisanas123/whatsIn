@@ -3,38 +3,33 @@ package com.whatsin.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ---------- Matte base (light) ----------
-val Oat = Color(0xFFF7F0E6)          // page background
-val Cream = Color(0xFFFFFAF2)        // cards
-val Ink = Color(0xFF1D1630)          // text + borders + hard shadows
-val InkSoft = Color(0xFF5A5070)      // secondary text
-val SandVariant = Color(0xFFEDE3D4)
-val SandLine = Color(0xFFD9CDBB)
+val Oat = Color(0xFFF7F7F4)          // page background
+val Cream = Color(0xFFFFFFFF)        // cards
+val Ink = Color(0xFF1F2523)          // text + borders + hard shadows
+val InkSoft = Color(0xFF5F6863)      // secondary text
+val SandVariant = Color(0xFFEFF1EC)
+val SandLine = Color(0xFFE1E4DE)
 
 // ---------- Matte base (dark) ----------
-val Plum = Color(0xFF14101F)
-val PlumCard = Color(0xFF211A33)
-val PlumHigh = Color(0xFF2C2342)
-val Moon = Color(0xFFF4EEFF)
-val MoonSoft = Color(0xFFB9AFD3)
+val Plum = Color(0xFF121513)
+val PlumCard = Color(0xFF1A1F1C)
+val PlumHigh = Color(0xFF242B27)
+val Moon = Color(0xFFE8ECE9)
+val MoonSoft = Color(0xFFA5AFA9)
 
 // ---------- Punchy accents ----------
-val Blueberry = Color(0xFF5B3FF0)
-val BlueberryLight = Color(0xFF9B8CFF)
-val Lavender = Color(0xFFDCD3FF)
-val Mango = Color(0xFFFFB020)
-val MangoSoft = Color(0xFFFFE3A3)
-val Bubblegum = Color(0xFFFF5C8A)
-val BubblegumSoft = Color(0xFFFFD3E0)
+val Blueberry = Color(0xFF2F6B4F)
+val BlueberryLight = Color(0xFF8CC7A6)
+val Lavender = Color(0xFFE3EFE8)
+val Mango = Color(0xFFC99A4A)
+val MangoSoft = Color(0xFFF4ECDD)
+val Bubblegum = Color(0xFF5B7C99)
+val BubblegumSoft = Color(0xFFE6EDF3)
 
 // ---------- Verdicts (same in light + dark) ----------
-val VerdictGood = Color(0xFF12B5A6)
-val VerdictOkay = Color(0xFFFFB020)
-val VerdictAvoid = Color(0xFFE5392F)
+val VerdictGood = Color(0xFF3E8E68)
+val VerdictOkay = Color(0xFFD19A3E)
+val VerdictAvoid = Color(0xFFB5473C)
 
 // ---------- Glitter (sparkles, sweeps, scan line) ----------
-val GlitterColors = listOf(
-    Color(0xFFFFB020),
-    Color(0xFFFF5C8A),
-    Color(0xFF9B8CFF),
-    Color(0xFF4CC9F0)
-)
+val GlitterColors = List(4) { Color(0xFF2F6B4F) }
